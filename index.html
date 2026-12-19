@@ -70,7 +70,7 @@ td.nm{font-weight:600;text-align:left}
 <div class="row" id="up"></div>
 <p class="note" id="upn"></p>
 
-<h2>Cerca per soglia</h2>
+<h2>Cerca per soglia — giocatori</h2>
 <div class="panel">
 <div class="row" id="stc" role="group" aria-label="Statistica"></div>
 <div class="row">
@@ -84,38 +84,62 @@ td.nm{font-weight:600;text-align:left}
 </div>
 <div id="detail"></div>
 <div class="wrap"><table><thead><tr><th>Giocatore</th><th>Sq.</th><th>Camp.</th><th>PG</th><th>Media</th><th>Ultime 5</th><th>Ultime 10</th><th>Totale</th><th>Prossimo avv.</th><th>Combinato</th></tr></thead><tbody id="body"></tbody></table></div>
-<p class="note">Tocca un giocatore per vedere partita per partita e scegliere contro quale squadra confrontarlo. “Linea realistica” nasconde i giocatori per cui la soglia scelta è troppo lontana dalla loro media (per un attaccante da 0,6 gol a partita, una soglia di 0,5 gol è quasi scontata). I dati partono dall’inizio della stagione in corso, per tenere il caricamento ragionevole: i precedenti contro un avversario, specie in campionato, possono quindi essere ancora pochi a inizio stagione. “Parate” ha senso solo per i portieri. Sono statistiche passate: non garantiscono nulla sulle partite future.</p>
+<p class="note">Tocca un giocatore per vedere partita per partita e scegliere contro quale squadra confrontarlo. “Linea realistica” nasconde i giocatori per cui la soglia scelta è troppo lontana dalla loro media (per un attaccante da 0,6 gol a partita, una soglia di 0,5 gol è quasi scontata). I dati partono dall’inizio della stagione in corso, per tenere il caricamento ragionevole: i precedenti contro un avversario, specie in campionato, possono quindi essere ancora pochi a inizio stagione. “Parate” ha senso solo per i portieri. “Tocchi”, “Passaggi riusciti”, “Fuorigioco” e “Intercetti” dipendono da quanto ESPN pubblica per ogni partita e possono risultare a 0 se non disponibili. Sono statistiche passate: non garantiscono nulla sulle partite future.</p>
+
+<h2>Cerca per soglia — squadre</h2>
+<div class="panel">
+<div class="row" id="stc2" role="group" aria-label="Statistica squadra"></div>
+<div class="row">
+<select id="st2" hidden></select>
+<label>Soglia (supera)<input type="number" id="ln2" step="0.5" min="0"></label>
+<label>Ordina per<select id="win2"><option value="comb">Combinato</option><option value="5">Ultime 5</option><option value="10">Ultime 10</option><option value="tot">Totale</option><option value="h2h">Contro l’avversario</option></select></label>
+<label>Campionato<select id="lgf2"><option value="">Tutti</option></select></label>
+<label>Squadra<input type="search" id="q2" placeholder="Cerca per nome"></label>
+</div>
+</div>
+<div id="detail2"></div>
+<div class="wrap"><table><thead><tr><th>Squadra</th><th>Camp.</th><th>PG</th><th>Media</th><th>Ultime 5</th><th>Ultime 10</th><th>Totale</th><th>Prossimo avv.</th><th>Combinato</th></tr></thead><tbody id="body2"></tbody></table></div>
+<p class="note">Statistiche aggregate di squadra (possesso palla, tiri, angoli, falli, cartellini, parate del portiere), partita per partita, con lo stesso identico modo di leggerle usato sopra per i giocatori.</p>
 </main>
 <script>
 var $=function(id){return document.getElementById(id)};
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})};
 var rome=function(d,o){return new Date(d).toLocaleString("it-IT",Object.assign({timeZone:"Europe/Rome"},o))};
-var STATS={g:"Gol",a:"Assist",ga:"Gol+Assist",sh:"Tiri",st:"Tiri in porta",yc:"Ammonizioni",rc:"Espulsioni",fc:"Falli commessi",fa:"Falli subiti",sv:"Parate"};
-var DEF={g:0.5,a:0.5,ga:0.5,sh:1.5,st:0.5,yc:0.5,rc:0.5,fc:1.5,fa:1.5,sv:2.5};
+var STATS={g:"Gol",a:"Assist",ga:"Gol+Assist",gc:"Gol+Cartellino",sh:"Tiri",st:"Tiri in porta",yc:"Ammonizioni",rc:"Espulsioni",fc:"Falli commessi",fa:"Falli subiti",to:"Tocchi",pr:"Passaggi riusciti",of:"Fuorigioco",tk:"Contrasti vinti",ic:"Intercetti",sv:"Parate"};
+var DEF={g:0.5,a:0.5,ga:0.5,gc:0.5,sh:1.5,st:0.5,yc:0.5,rc:0.5,fc:1.5,fa:1.5,to:29.5,pr:19.5,of:0.5,tk:1.5,ic:0.5,sv:2.5};
+var STATS2={poss:"Possesso %",sh:"Tiri",st:"Tiri in porta",ck:"Angoli",fc:"Falli commessi",off:"Fuorigioco",yc:"Ammonizioni",rc:"Espulsioni",sv:"Parate portiere"};
+var DEF2={poss:50,sh:10.5,st:4.5,ck:4.5,fc:10.5,off:1.5,yc:1.5,rc:0.5,sv:2.5};
 var logs={},up=[],on={},nextOpp={},allTeams=[],leagues={},st="g",sel=null,oppSel="";
+var tlogs={},st2="poss",selT=null,oppSelT="";
 $("st").innerHTML=Object.keys(STATS).map(function(k){return '<option value="'+k+'">'+STATS[k]+"</option>"}).join("");
 $("ln").value=DEF.g;
+$("st2").innerHTML=Object.keys(STATS2).map(function(k){return '<option value="'+k+'">'+STATS2[k]+"</option>"}).join("");
+$("ln2").value=DEF2.poss;
 
 fetch("data/games.json").then(function(r){return r.json()}).then(function(d){
   leagues=d.leagues||{};
   $("lgf").innerHTML+=Object.keys(leagues).map(function(k){return '<option value="'+k+'">'+leagues[k]+"</option>"}).join("");
+  $("lgf2").innerHTML+=Object.keys(leagues).map(function(k){return '<option value="'+k+'">'+leagues[k]+"</option>"}).join("");
   var gs=Object.keys(d.games).map(function(k){return d.games[k]}).sort(function(a,b){return a.date<b.date?-1:1}),ts={};
   gs.forEach(function(g){ts[g.home.t]=ts[g.away.t]=1;g.players.forEach(function(p){
     var home=p.t===g.home.t,k=p.n+"|"+p.t,rec=logs[k]=logs[k]||{n:p.n,t:p.t,g:[]};
-    rec.g.push({d:g.date,lg:g.lg,opp:home?g.away.t:g.home.t,home:home,g:p.g,a:p.a,ga:p.g+p.a,sh:p.sh,st:p.st,yc:p.yc,rc:p.rc,fc:p.fc,fa:p.fa,sv:p.sv})})});
+    rec.g.push({d:g.date,lg:g.lg,opp:home?g.away.t:g.home.t,home:home,g:p.g,a:p.a,ga:p.g+p.a,gc:p.g+p.yc+p.rc,sh:p.sh,st:p.st,yc:p.yc,rc:p.rc,fc:p.fc,fa:p.fa,to:p.to||0,pr:p.pr||0,of:p.of||0,tk:p.tk||0,ic:p.ic||0,sv:p.sv})});
+    ["home","away"].forEach(function(side){var other=side==="home"?"away":"home",abbr=g[side].t,oppAbbr=g[other].t,s=(g.ts&&g.ts[abbr])||{},trec=tlogs[abbr]=tlogs[abbr]||{t:abbr,g:[]};
+      trec.g.push({d:g.date,lg:g.lg,opp:oppAbbr,home:side==="home",poss:s.poss||0,sh:s.sh||0,st:s.st||0,ck:s.ck||0,fc:s.fc||0,off:s.off||0,yc:s.yc||0,rc:s.rc||0,sv:s.sv||0})})});
   allTeams=Object.keys(ts).sort();
   up=d.upcoming||[];
   up.forEach(function(g){if(!nextOpp[g.away])nextOpp[g.away]=g.home;if(!nextOpp[g.home])nextOpp[g.home]=g.away});
   $("upd").textContent=d.updated?"Ultimo aggiornamento: "+rome(d.updated,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"})+" (ora italiana)":"";
-  chips();stchips();render();
+  chips();stchips();render();stchips2();render2();
 }).catch(function(){$("body").innerHTML='<tr><td colspan="10" class="empty">Dati non ancora disponibili. Su GitHub apri Actions e avvia “Aggiorna dati calcio”.</td></tr>'});
 
 function chips(){
   $("up").innerHTML=up.slice(0,30).map(function(g,i){return '<button data-i="'+i+'" aria-pressed="'+!!on[i]+'"><span class="lg">'+g.lgname+'</span> '+g.away+" @ "+g.home+" · "+rome(g.date,{weekday:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+"</button>"}).join("")||'<span class="note">Nessuna partita in programma nei dati.</span>';
-  $("upn").textContent=up.length?"Tocca una partita per mostrare solo i giocatori delle due squadre.":"";
+  $("upn").textContent=up.length?"Tocca una partita per mostrare solo i giocatori (e le squadre) delle due squadre.":"";
 }
 function stchips(){$("stc").innerHTML=Object.keys(STATS).map(function(k){return '<button data-s="'+k+'" aria-pressed="'+(k===$("st").value)+'">'+STATS[k]+"</button>"}).join("")}
-function rate(arr,line){var h=0,m=0,s=st;arr.forEach(function(x){if(x[s]>line)h++;else if(x[s]<line)m++});return {h:h,t:h+m,p:h+m?h/(h+m):-1}}
+function stchips2(){$("stc2").innerHTML=Object.keys(STATS2).map(function(k){return '<button data-s="'+k+'" aria-pressed="'+(k===$("st2").value)+'">'+STATS2[k]+"</button>"}).join("")}
+function rate(arr,line,key){var h=0,m=0,s=key||st;arr.forEach(function(x){if(x[s]>line)h++;else if(x[s]<line)m++});return {h:h,t:h+m,p:h+m?h/(h+m):-1}}
 var fmt=function(r){return r.t?r.h+"/"+r.t+" ("+Math.round(r.p*100)+"%)":"–"};
 var pill=function(r){return r.t?'<span class="pill" style="--h:'+Math.round(r.p*125)+'"><b>'+Math.round(r.p*100)+'%</b> '+r.h+'/'+r.t+"</span>":'<span class="pill none">–</span>'};
 var badge=function(t){var h=0;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%360;return '<span class="tb" style="--t:'+h+'">'+t+"</span>"};
@@ -140,9 +164,10 @@ function render(){
     return '<tr data-k="'+esc(r.k)+'"'+(r.k===sel?' class="on"':"")+'><td class="nm">'+esc(r.n)+"</td><td>"+badge(r.t)+'</td><td><span class="lg">'+(leagues[r.lg]||r.lg)+"</span></td><td>"+r.gp+"</td><td>"+r.avg.toFixed(2)+"</td><td>"+pill(r.r5)+"</td><td>"+pill(r.r10)+"</td><td>"+pill(r.rt)+"</td><td>"+(r.no?badge(r.no)+" ":"")+pill(r.rh)+"</td><td>"+cb+"</td></tr>"}).join("")||'<tr><td colspan="10" class="empty">Nessun giocatore trovato con questi filtri.</td></tr>';
   detail(line);
 }
-function bars(g,line,byDate){
-  var max=Math.max.apply(null,g.map(function(x){return x[st]}).concat([line,1]))*1.1;
-  return '<div class="chart">'+g.map(function(x){return '<div class="bar'+(x[st]>line?" h":"")+'" style="height:'+(x[st]/max*100)+'%" title="'+(x.home?"vs ":"@ ")+x.opp+" "+rome(x.d,{day:"numeric",month:"short"})+": "+x[st]+'"><i>'+x[st]+"</i><u>"+(byDate?rome(x.d,{day:"numeric",month:"numeric"}):x.opp)+"</u></div>"}).join("")+'<div class="ln" style="bottom:'+(line/max*100)+'%"><em>'+line+"</em></div></div>";
+function bars(g,line,byDate,key){
+  var s=key||st;
+  var max=Math.max.apply(null,g.map(function(x){return x[s]}).concat([line,1]))*1.1;
+  return '<div class="chart">'+g.map(function(x){return '<div class="bar'+(x[s]>line?" h":"")+'" style="height:'+(x[s]/max*100)+'%" title="'+(x.home?"vs ":"@ ")+x.opp+" "+rome(x.d,{day:"numeric",month:"short"})+": "+x[s]+'"><i>'+x[s]+"</i><u>"+(byDate?rome(x.d,{day:"numeric",month:"numeric"}):x.opp)+"</u></div>"}).join("")+'<div class="ln" style="bottom:'+(line/max*100)+'%"><em>'+line+"</em></div></div>";
 }
 function detail(line){
   if(!sel||!logs[sel]){$("detail").innerHTML="";return}
@@ -155,11 +180,44 @@ function detail(line){
    '<h3 style="margin:16px 0 0">Precedenti contro '+sel2+"</h3>"+
    (oppSel?(h.length?bars(h.slice(-15),line,true)+'<div class="tiles">'+tile(rate(h,line),"contro "+oppSel)+'<div class="tile" style="--h:60"><b>'+(h.reduce(function(x,y){return x+y[st]},0)/h.length).toFixed(2)+"</b><span>media contro "+oppSel+"</span></div></div>":'<p class="note">Nessuna partita trovata contro '+oppSel+".</p>"):'<p class="note">Scegli una squadra per vedere i precedenti.</p>')+"</div>";
 }
+function lastLg2(a){return a.g.length?a.g[a.g.length-1].lg:""}
+function vsOpp2(a,o){return a.g.filter(function(x){return x.opp===o})}
+function render2(){
+  st2=$("st2").value;var line=parseFloat($("ln2").value)||0,w=$("win2").value,q=$("q2").value.trim().toLowerCase(),lf=$("lgf2").value;
+  var teams={},any=false;up.forEach(function(g,i){if(on[i]){any=true;teams[g.away]=teams[g.home]=1}});
+  var rows=Object.keys(tlogs).map(function(k){var a=tlogs[k],no=nextOpp[a.t];
+    var s=a.g.reduce(function(x,y){return x+y[st2]},0),r={k:k,t:a.t,lg:lastLg2(a),gp:a.g.length,avg:s/a.g.length,no:no,
+      r5:rate(a.g.slice(-5),line,st2),r10:rate(a.g.slice(-10),line,st2),rt:rate(a.g,line,st2),rh:no?rate(vsOpp2(a,no),line,st2):{h:0,t:0,p:-1}};
+    var ps=[r.r5,r.r10,r.rt,r.rh].filter(function(x){return x.p>=0}).map(function(x){return x.p});
+    r.cb=ps.length?ps.reduce(function(x,y){return x+y},0)/ps.length:-1;return r})
+  .filter(function(r){return r.gp>=4&&(!any||teams[r.t])&&(!q||r.t.toLowerCase().indexOf(q)>-1)&&(!lf||r.lg===lf)});
+  var get=function(r){return w==="5"?r.r5.p:w==="10"?r.r10.p:w==="tot"?r.rt.p:w==="h2h"?r.rh.p:r.cb};
+  rows.sort(function(a,b){return get(b)-get(a)||b.avg-a.avg});
+  $("body2").innerHTML=rows.slice(0,150).map(function(r){
+    var cb=r.cb>=0?'<span class="gauge"><i style="--h:'+Math.round(r.cb*125)+';width:'+Math.round(r.cb*100)+'%"></i></span><b>'+Math.round(r.cb*100)+"%</b>":"–";
+    return '<tr data-k="'+esc(r.k)+'"'+(r.k===selT?' class="on"':"")+'><td class="nm">'+badge(r.t)+'</td><td><span class="lg">'+(leagues[r.lg]||r.lg)+"</span></td><td>"+r.gp+"</td><td>"+r.avg.toFixed(2)+"</td><td>"+pill(r.r5)+"</td><td>"+pill(r.r10)+"</td><td>"+pill(r.rt)+"</td><td>"+(r.no?badge(r.no)+" ":"")+pill(r.rh)+"</td><td>"+cb+"</td></tr>"}).join("")||'<tr><td colspan="9" class="empty">Nessuna squadra trovata con questi filtri.</td></tr>';
+  detail2(line);
+}
+function detail2(line){
+  if(!selT||!tlogs[selT]){$("detail2").innerHTML="";return}
+  var a=tlogs[selT],h=vsOpp2(a,oppSelT),hm=a.g.filter(function(x){return x.home}),aw=a.g.filter(function(x){return !x.home});
+  var sel2e='<select id="osel2" aria-label="Avversario"><option value="">Scegli avversario</option>'+allTeams.filter(function(t){return t!==a.t}).map(function(t){return "<option"+(t===oppSelT?" selected":"")+">"+t+"</option>"}).join("")+"</select>";
+  $("detail2").innerHTML='<div class="detail"><h3>'+badge(a.t)+" <span class=\"note\">"+STATS2[st2]+" oltre "+line+"</span></h3>"+
+   bars(a.g.slice(-15),line,false,st2)+
+   '<div class="tiles">'+tile(rate(a.g.slice(-5),line,st2),"ultime 5")+tile(rate(a.g.slice(-10),line,st2),"ultime 10")+tile(rate(a.g,line,st2),"totale")+tile(rate(hm,line,st2),"in casa")+tile(rate(aw,line,st2),"in trasferta")+"</div>"+
+   '<p class="note">Ultime 15 partite, dalla più vecchia a sinistra. In verde quelle sopra la soglia.</p>'+
+   '<h3 style="margin:16px 0 0">Precedenti contro '+sel2e+"</h3>"+
+   (oppSelT?(h.length?bars(h.slice(-15),line,true,st2)+'<div class="tiles">'+tile(rate(h,line,st2),"contro "+oppSelT)+'<div class="tile" style="--h:60"><b>'+(h.reduce(function(x,y){return x+y[st2]},0)/h.length).toFixed(2)+"</b><span>media contro "+oppSelT+"</span></div></div>":'<p class="note">Nessuna partita trovata contro '+oppSelT+".</p>"):'<p class="note">Scegli una squadra per vedere i precedenti.</p>')+"</div>";
+}
 $("stc").addEventListener("click",function(e){var k=e.target.dataset.s;if(!k)return;$("st").value=k;$("ln").value=DEF[k];stchips();render()});
 ["ln","win","q","rm","lgf"].forEach(function(id){$(id).addEventListener("input",render)});
-$("up").addEventListener("click",function(e){var btn=e.target.closest("button");if(!btn)return;var i=btn.dataset.i;if(i===undefined)return;on[i]=!on[i];chips();render()});
+$("stc2").addEventListener("click",function(e){var k=e.target.dataset.s;if(!k)return;$("st2").value=k;$("ln2").value=DEF2[k];stchips2();render2()});
+["ln2","win2","q2","lgf2"].forEach(function(id){$(id).addEventListener("input",render2)});
+$("up").addEventListener("click",function(e){var btn=e.target.closest("button");if(!btn)return;var i=btn.dataset.i;if(i===undefined)return;on[i]=!on[i];chips();render();render2()});
 $("body").addEventListener("click",function(e){var tr=e.target.closest("tr");if(!tr||!tr.dataset.k)return;sel=tr.dataset.k;oppSel=nextOpp[logs[sel].t]||"";render();$("detail").scrollIntoView({behavior:"smooth",block:"nearest"})});
 $("detail").addEventListener("change",function(e){if(e.target.id==="osel"){oppSel=e.target.value;render()}});
+$("body2").addEventListener("click",function(e){var tr=e.target.closest("tr");if(!tr||!tr.dataset.k)return;selT=tr.dataset.k;oppSelT=nextOpp[tlogs[selT].t]||"";render2();$("detail2").scrollIntoView({behavior:"smooth",block:"nearest"})});
+$("detail2").addEventListener("change",function(e){if(e.target.id==="osel2"){oppSelT=e.target.value;render2()}});
 </script>
 </body>
 </html>
