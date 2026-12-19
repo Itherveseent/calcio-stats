@@ -53,6 +53,25 @@ SYNONYMS = {
     "yc": ["yellowcards", "totalyellowcards", "yc"],
     "rc": ["redcards", "totalredcards", "rc"],
     "sv": ["saves", "totalsaves", "goalkeepersaves", "sv"],
+    "to": ["touches", "totaltouches", "to"],
+    "pr": ["accuratepasses", "passescompleted", "totalpasses", "pr"],
+    "of": ["offsides", "totaloffsides", "of"],
+    "tk": ["effectivetackles", "wontackle", "totaltackles", "tk"],
+    "ic": ["interceptions", "totalinterceptions", "ic"],
+}
+
+# Sinonimi delle statistiche di squadra (aggregate, non per singolo giocatore),
+# che ESPN mette in un punto diverso da quelle dei giocatori.
+TEAM_SYNONYMS = {
+    "poss": ["possessionpct", "percentageofpossession", "possession"],
+    "sh":   ["totalshots", "shotstotal", "shots"],
+    "st":   ["shotsontarget", "ontargetscoringatt"],
+    "ck":   ["woncorners", "cornerkicks", "totalcorners", "corners"],
+    "fc":   ["foulscommitted", "fouls"],
+    "off":  ["offsides", "totaloffsides"],
+    "yc":   ["yellowcards", "totalyellowcards"],
+    "rc":   ["redcards", "totalredcards"],
+    "sv":   ["saves", "totalsaves", "goalkeepersaves"],
 }
 
 
@@ -172,6 +191,9 @@ def players(summary, debug=False):
         rosters = summary.get("rosters")
         if rosters:
             print("  DEBUG chiavi primo roster (livello squadra):", list(rosters[0].keys()), file=sys.stderr)
+        if entries:
+            print("  DEBUG statistiche extra appiattite (tocchi/passaggi/ecc.) esempio:",
+                  _entry_stats(entries[0][1]), file=sys.stderr)
     for team, entry in entries:
         info = entry.get("athlete", {})
         pid = info.get("id") or info.get("displayName")
@@ -182,6 +204,7 @@ def players(summary, debug=False):
             "n": info.get("displayName", ""), "t": team or "?",
             "pos": (info.get("position") or {}).get("abbreviation", ""),
             "g": 0, "a": 0, "sh": 0, "st": 0, "fc": 0, "fa": 0, "yc": 0, "rc": 0, "sv": 0,
+            "to": 0, "pr": 0, "of": 0, "tk": 0, "ic": 0,
         })
         for field, names in SYNONYMS.items():
             for name in names:
@@ -196,12 +219,58 @@ def players(summary, debug=False):
             rec = out.setdefault(pid, {
                 "n": ev["n"], "t": "?", "pos": "",
                 "g": 0, "a": 0, "sh": 0, "st": 0, "fc": 0, "fa": 0, "yc": 0, "rc": 0, "sv": 0,
+                "to": 0, "pr": 0, "of": 0, "tk": 0, "ic": 0,
             })
         rec["g"] = max(rec["g"], ev["g"])
         rec["a"] = max(rec["a"], ev["a"])
         rec["yc"] = max(rec["yc"], ev["yc"])
         rec["rc"] = max(rec["rc"], ev["rc"])
     return list(out.values())
+
+
+def _num_pct(v):
+    try:
+        if isinstance(v, str) and v.endswith("%"):
+            return float(v[:-1])
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def team_stats(summary, debug=False):
+    """Statistiche aggregate di squadra (possesso, tiri, angoli, falli, cartellini,
+    parate), prese dal blocco di squadra del box score (non dai singoli giocatori)."""
+    blocks = summary.get("boxscore", {}).get("teams", [])
+    out = {}
+    for blk in blocks:
+        if not isinstance(blk, dict):
+            continue
+        abbr = team_abbr(blk.get("team", {}))
+        d = {}
+        for s in (blk.get("statistics") or []):
+            if not isinstance(s, dict):
+                continue
+            name = (s.get("name") or s.get("abbreviation") or s.get("label") or s.get("displayName") or "").lower()
+            if not name:
+                continue
+            val = s.get("value")
+            if val is None:
+                val = s.get("displayValue")
+            d[name] = val
+        rec = {"poss": 0, "sh": 0, "st": 0, "ck": 0, "fc": 0, "off": 0, "yc": 0, "rc": 0, "sv": 0}
+        for field, names in TEAM_SYNONYMS.items():
+            for name in names:
+                if name in d:
+                    rec[field] = _num_pct(d[name]) if field == "poss" else _num(d[name])
+                    break
+        out[abbr] = rec
+    if debug:
+        print("  DEBUG chiavi boxscore.teams[0] (livello squadra):",
+              list(blocks[0].keys()) if blocks else None, file=sys.stderr)
+        print("  DEBUG statistics grezze squadra 0:",
+              blocks[0].get("statistics") if blocks else None, file=sys.stderr)
+        print("  DEBUG team stats appiattite:", out, file=sys.stderr)
+    return out
 
 
 def save(data):
@@ -250,12 +319,14 @@ def main():
                         errors += 1
                         continue
                     pls = players(summ, debug=not debug_done)
+                    ts = team_stats(summ, debug=not debug_done)
                     debug_done = True
                     games[key] = {
                         "date": ev["date"], "lg": lg,
                         "away": {"t": team_abbr(away["team"]), "s": gi(away, "score")},
                         "home": {"t": team_abbr(home["team"]), "s": gi(home, "score")},
                         "players": pls,
+                        "ts": ts,
                     }
                     added += 1
                 except Exception:
