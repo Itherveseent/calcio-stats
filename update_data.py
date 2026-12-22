@@ -6,7 +6,7 @@ import requests
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
 OUT = "data/games.json"
-START = os.environ.get("START_DATE", "2026-08-01")  # inizio della stagione in corso
+START = os.environ.get("START_DATE", "2025-08-01")  # inizio della stagione scorsa (due stagioni di dati)
 
 LEAGUES = {
     "ita.1": "Serie A",
