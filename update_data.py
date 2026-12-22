@@ -349,7 +349,7 @@ def main():
     print("Aggiunte", added_total, "partite nuove - problemi:", errors)
 
     upcoming = []
-    for off in (0, 1, 2):
+    for off in range(0, 10):
         d = dt.date.today() + dt.timedelta(days=off)
         for lg, lgname in LEAGUES.items():
             sb = get(f"{BASE}/{lg}/scoreboard", dates=d.strftime("%Y%m%d"), limit=100)
