@@ -15,6 +15,9 @@ LEAGUES = {
     "ger.1": "Bundesliga",
     "fra.1": "Ligue 1",
     "uefa.champions": "Champions League",
+    "ita.coppa_italia": "Coppa Italia",
+    "ita.super_cup": "Supercoppa Italiana",
+    "por.1": "Primeira Liga",
 }
 
 
