@@ -294,19 +294,25 @@ def main():
             print("File dati illeggibile, riparto da zero", file=sys.stderr)
             data = {"games": {}}
     games = data.setdefault("games", {})
-
-    if games and data.get("from") == START:
-        last = max(g["date"][:10] for g in games.values())
-        start = dt.date.fromisoformat(last) - dt.timedelta(days=2)
-    else:
-        start = dt.date.fromisoformat(START)
+    was_full_backfill = data.get("from") == START
     data["from"] = START
 
     debug_done = False
-    day, end, errors, added_total = start, dt.date.today() + dt.timedelta(days=1), 0, 0
-    print("Scarico dal", start, "al", end, "per", len(LEAGUES), "campionati - partite già salvate:", len(games))
-    while day <= end:
-        for lg in LEAGUES:
+    end, errors, added_total = dt.date.today() + dt.timedelta(days=1), 0, 0
+    print("Per", len(LEAGUES), "campionati - partite già salvate:", len(games))
+    for lg in LEAGUES:
+        # La data di partenza è calcolata per singolo campionato (non globalmente),
+        # altrimenti un campionato aggiunto di recente verrebbe scaricato solo dagli
+        # ultimi giorni invece che dall'inizio della stagione.
+        own_games = [g for k, g in games.items() if k.startswith(lg + ":")]
+        if own_games and was_full_backfill:
+            last = max(g["date"][:10] for g in own_games)
+            start = dt.date.fromisoformat(last) - dt.timedelta(days=2)
+        else:
+            start = dt.date.fromisoformat(START)
+        day = start
+        print("  ", lg, "- scarico dal", start, "al", end, "- partite già salvate:", len(own_games))
+        while day <= end:
             sb = get(f"{BASE}/{lg}/scoreboard", dates=day.strftime("%Y%m%d"), limit=100)
             added = 0
             for ev in (sb or {}).get("events", []):
@@ -339,7 +345,7 @@ def main():
             added_total += added
             if added:
                 save(data)
-        day += dt.timedelta(days=1)
+            day += dt.timedelta(days=1)
     print("Aggiunte", added_total, "partite nuove - problemi:", errors)
 
     upcoming = []
